@@ -1,3 +1,18 @@
+const decisionLabels = {
+  selected_for_coverage: "Selected for coverage",
+  published: "Published",
+  closed: "Closed",
+  proposal_sent: "Proposal sent",
+  booked: "Booked",
+};
+const editorialDecisions = ["selected_for_coverage", "published"];
+const campaignDecisions = ["proposal_sent", "booked"];
+const coverageChannels = { website: "LaMezcla.com article", app: "LaMezcla Music App placement" };
+
+function reviewStatusLabel(status) {
+  return decisionLabels[status] ?? status.replaceAll("_", " ");
+}
+
 const login = document.querySelector("#login");
 const workspace = document.querySelector("#workspace");
 const status = document.querySelector("#status");
@@ -214,18 +229,32 @@ function organizationPanel(client, organization, membership) {
   async function loadHistory() {
     try {
       const { data, error } = await client.from("portal_submissions")
-        .select("id,title,purpose,status,response_to_submitter,partner_response,portal_artists(name)")
+        .select("id,title,purpose,status,response_to_submitter,partner_response,coverage_channel,coverage_url,portal_artists(name)")
         .eq("organization_id", organization.id).order("created_at", { ascending: false }).limit(25);
       if (error) throw error;
       showList(releaseHistory, data.map(row => {
         const artist = row.portal_artists?.name ?? "Artist";
         const purpose = row.purpose === "paid_campaign" ? "Campaign inquiry" : "Editorial pitch";
-        const status = row.status.replaceAll("_", " ");
+        const status = reviewStatusLabel(row.status);
         const response = row.response_to_submitter ? ` · LaMezcla: ${row.response_to_submitter}` : "";
         return `${artist} · ${row.title} · ${purpose} · ${status}${response}${row.partner_response ? ` · Partner update: ${row.partner_response}` : ""}`;
       }), "No submissions yet.");
-      if (membership) data.forEach((row, index) => {
-        if (row.status === "needs_info") addResponseForm(releaseHistory.children[index], row);
+      data.forEach((row, index) => {
+        const item = releaseHistory.children[index];
+        if (membership && row.status === "needs_info") addResponseForm(item, row);
+        if (row.status === "published") {
+          let url;
+          try { url = new URL(row.coverage_url); } catch { return; }
+          if (url.protocol !== "https:") return;
+          const link = document.createElement("a");
+          link.href = url.href;
+          link.textContent = coverageChannels[row.coverage_channel] ?? "View coverage";
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          const placement = document.createElement("p");
+          placement.append(link);
+          item.append(placement);
+        }
       });
     } catch {
       showList(releaseHistory, [], "Could not load submissions.");
@@ -337,6 +366,7 @@ function staffReviewQueue(client) {
         <option value="in_review">In review</option>
         <option value="needs_info">Needs info</option>
         <option value="reviewed">Reviewed</option>
+        <option value="closed">Closed</option>
       </select>
     </label>
     <button type="button">Refresh queue</button>
@@ -347,12 +377,15 @@ function staffReviewQueue(client) {
   const items = queue.querySelector("[data-queue-items]");
   const refreshButton = queue.querySelector("button");
   const statuses = Array.from(filter.options).filter(option => option.value);
+  for (const decision of [...editorialDecisions, ...campaignDecisions]) {
+    filter.add(new Option(decisionLabels[decision], decision));
+  }
   let requestNumber = 0;
 
   function reviewCard(row) {
     const card = document.createElement("details");
     const heading = document.createElement("summary");
-    heading.textContent = `${row.title} · ${row.portal_artists?.name ?? "Artist"} · ${row.status.replaceAll("_", " ")}`;
+    heading.textContent = `${row.title} · ${row.portal_artists?.name ?? "Artist"} · ${reviewStatusLabel(row.status)}`;
     card.append(heading);
     const details = document.createElement("dl");
     const embargo = row.embargo_until
@@ -389,12 +422,36 @@ function staffReviewQueue(client) {
     const form = document.createElement("form");
     form.innerHTML = `
       <label>Status <select name="status"></select></label>
+      <div data-coverage-fields hidden>
+        <label>Published on
+          <select name="channel">
+            <option value="">Select a placement</option>
+            <option value="website">LaMezcla.com article</option>
+            <option value="app">LaMezcla Music App placement</option>
+          </select>
+        </label>
+        <label>Public coverage link <input name="coverage" type="url" maxlength="2048" pattern="https://.+"></label>
+      </div>
       <label>Reply to partner <textarea name="reply" rows="3" maxlength="10000"></textarea></label>
       <button type="submit">Save review</button>
       <p role="status"></p>`;
     const select = form.elements.namedItem("status");
-    select.replaceChildren(...statuses.map(option => new Option(option.text, option.value)));
+    const decisions = row.purpose === "editorial" ? editorialDecisions : campaignDecisions;
+    select.replaceChildren(...statuses.map(option => new Option(option.text, option.value)),
+      ...decisions.map(decision => new Option(decisionLabels[decision], decision)));
     select.value = row.status;
+    const channel = form.elements.namedItem("channel");
+    const coverage = form.elements.namedItem("coverage");
+    channel.value = row.coverage_channel ?? "";
+    coverage.value = row.coverage_url ?? "";
+    function showCoverageFields() {
+      const published = select.value === "published";
+      form.querySelector("[data-coverage-fields]").hidden = !published;
+      channel.disabled = coverage.disabled = !published;
+      channel.required = coverage.required = published;
+    }
+    select.addEventListener("change", showCoverageFields);
+    showCoverageFields();
     const reply = form.elements.namedItem("reply");
     reply.value = row.response_to_submitter ?? "";
     const save = form.querySelector("button");
@@ -405,7 +462,12 @@ function staffReviewQueue(client) {
       message.textContent = "Saving review…";
       try {
         const { data, error } = await client.from("portal_submissions")
-          .update({ status: select.value, response_to_submitter: reply.value.trim() || null })
+          .update({
+            status: select.value,
+            response_to_submitter: reply.value.trim() || null,
+            coverage_channel: select.value === "published" ? channel.value : null,
+            coverage_url: select.value === "published" ? coverage.value.trim() : null,
+          })
           .eq("id", row.id).eq("status", row.status)
           .select("status,response_to_submitter").maybeSingle();
         if (error) throw error;
@@ -414,7 +476,7 @@ function staffReviewQueue(client) {
           return;
         }
         row.status = data.status;
-        heading.textContent = `${row.title} · ${row.portal_artists?.name ?? "Artist"} · ${row.status.replaceAll("_", " ")}`;
+        heading.textContent = `${row.title} · ${row.portal_artists?.name ?? "Artist"} · ${reviewStatusLabel(row.status)}`;
         message.textContent = "Review saved. The partner can see this update in their workspace.";
       } catch {
         message.textContent = "Could not save the review. Try again.";
@@ -432,7 +494,7 @@ function staffReviewQueue(client) {
     refreshButton.disabled = true;
     try {
       let query = client.from("portal_submissions")
-        .select("id,title,kind,purpose,status,response_to_submitter,partner_response,notes,announcement_date,release_or_event_date,embargo_until,listening_url,press_materials_url,portal_artists(name),portal_organizations(name)")
+        .select("id,title,kind,purpose,status,response_to_submitter,partner_response,coverage_channel,coverage_url,notes,announcement_date,release_or_event_date,embargo_until,listening_url,press_materials_url,portal_artists(name),portal_organizations(name)")
         .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(50);
       if (filter.value) query = query.eq("status", filter.value);
       const { data, error } = await query;
