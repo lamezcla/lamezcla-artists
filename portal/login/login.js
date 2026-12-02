@@ -22,8 +22,10 @@ const projectUrl = document.querySelector('[name="portal-supabase-url"]').conten
 const publishableKey = document.querySelector('[name="portal-supabase-publishable-key"]').content;
 
 function organizationPanel(client, organization, membership, onNameChange) {
-  const panel = document.createElement("details");
-  const summary = document.createElement("summary");
+  const panel = document.createElement("div");
+  const summary = document.createElement("h2");
+  summary.className = "workspace-name";
+  summary.hidden = Boolean(onNameChange);
   summary.textContent = organization.name;
   panel.append(summary);
 
@@ -543,11 +545,9 @@ function organizationPanel(client, organization, membership, onNameChange) {
     });
   }
 
-  panel.addEventListener("toggle", () => {
-    if (panel.open) loadRoster().catch(() => {
-      showList(rosterList, [], "Could not load approved artists.");
-      showList(requestList, [], "Could not load roster requests.");
-    });
+  void loadRoster().catch(() => {
+    showList(rosterList, [], "Could not load approved artists.");
+    showList(requestList, [], "Could not load roster requests.");
   });
   return panel;
 }
@@ -737,6 +737,8 @@ async function start() {
     else if (portalHeading) portalHeading.textContent = "Artist & Label Login";
     login.hidden = Boolean(session);
     workspace.hidden = !session;
+    const accountLine = document.querySelector("#account-line");
+    if (accountLine) accountLine.hidden = !session;
     document.body.classList.toggle("signed-in", Boolean(session));
     status.textContent = "";
     document.querySelector("#account").textContent = session?.user.email ?? "";
@@ -765,7 +767,6 @@ async function start() {
       item.append(organizationPanel(client, organization, membership, singleOrganization ? greet : undefined));
       list.append(item);
     }
-    if (list.children.length === 1) list.querySelector("details").open = true;
     if (staff.data) signOut.before(staffReviewQueue(client));
     if (staff.error) status.textContent = "Could not verify staff access.";
     else if (!list.children.length && !staff.data) status.textContent = "No organization workspace has been assigned to this account.";
