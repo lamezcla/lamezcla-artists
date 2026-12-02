@@ -79,6 +79,7 @@ function organizationPanel(client, organization, membership, onNameChange) {
         </section>
         <section data-panel="coverage" hidden>
           <h2>Coverage &amp; Performance</h2>
+          <div class="coverage-filters">
           <label>Artist <select data-stats-artist><option value="">All approved artists</option></select></label>
           <label>View period
             <select data-stats-period>
@@ -87,7 +88,13 @@ function organizationPanel(client, organization, membership, onNameChange) {
               <option value="views_30d">Last 30 days</option>
             </select>
           </label>
+          </div>
           <p data-stats-summary role="status"></p>
+          <div class="metrics" data-report-metrics hidden>
+            <div><strong data-report-views></strong><span data-report-period></span></div>
+            <div><strong data-report-count></strong>Matched articles</div>
+          </div>
+          <h3 data-articles-heading hidden>WordPress articles</h3>
           <ul data-stats-list aria-label="WordPress article performance"></ul>
           <h3>Published placements</h3>
           <p data-coverage-status role="status"></p>
@@ -292,6 +299,9 @@ function organizationPanel(client, organization, membership, onNameChange) {
 
   function renderArtistStats() {
     statsList.replaceChildren();
+    const metrics = content.querySelector("[data-report-metrics]");
+    const articlesHeading = content.querySelector("[data-articles-heading]");
+    metrics.hidden = articlesHeading.hidden = true;
     const period = statsPeriod.value;
     const uniquePosts = new Map();
     for (const row of articleStats) {
@@ -306,7 +316,15 @@ function organizationPanel(client, organization, membership, onNameChange) {
     }
     const formatter = new Intl.NumberFormat();
     const views = articles.reduce((total, row) => total + Number(row[period]), 0);
-    statsSummary.textContent = `${formatter.format(views)} views across ${articles.length} matched ${articles.length === 1 ? "article" : "articles"}`;
+    const periodLabel = period === "lifetime_views" ? "Lifetime views" : period === "views_7d" ? "Views in the last 7 days" : "Views in the last 30 days";
+    content.querySelector("[data-report-views]").textContent = formatter.format(views);
+    content.querySelector("[data-report-period]").textContent = periodLabel;
+    content.querySelector("[data-report-count]").textContent = formatter.format(articles.length);
+    metrics.hidden = articlesHeading.hidden = false;
+    const dates = new Set(articles.map(row => row.period_end));
+    const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
+    const displayDate = date => dateFormat.format(new Date(date + "T00:00:00Z"));
+    statsSummary.textContent = dates.size === 1 ? `Jetpack stats through ${displayDate(articles[0].period_end)}` : "Jetpack stats · Dates vary by article";
     for (const row of articles) {
       const item = document.createElement("li");
       const link = document.createElement("a");
@@ -314,7 +332,14 @@ function organizationPanel(client, organization, membership, onNameChange) {
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       link.textContent = row.title;
-      item.append(link, ` · ${formatter.format(row[period])} views · Published ${row.published_on} · Stats through ${row.period_end}`);
+      const description = document.createElement("div");
+      const date = document.createElement("p");
+      date.textContent = `Published ${displayDate(row.published_on)}`;
+      if (dates.size > 1) date.textContent += ` · Stats through ${displayDate(row.period_end)}`;
+      description.append(link, date);
+      const metric = document.createElement("span");
+      metric.textContent = `${formatter.format(row[period])} views`;
+      item.append(description, metric);
       statsList.append(item);
     }
   }
@@ -322,6 +347,8 @@ function organizationPanel(client, organization, membership, onNameChange) {
   async function loadArtistStats() {
     const request = ++statsLoad;
     statsSummary.textContent = "Loading WordPress stats…";
+    content.querySelector("[data-report-metrics]").hidden = true;
+    content.querySelector("[data-articles-heading]").hidden = true;
     statsList.replaceChildren();
     statsArtist.disabled = statsPeriod.disabled = true;
     try {
