@@ -22,6 +22,28 @@
     button { background: #ffcc00; color: #151515; font-weight: 700; cursor: pointer; }
     button:disabled { opacity: .65; cursor: default; }
     :focus-visible { outline: 2px solid #ffcc00; outline-offset: 3px; }
+    body.signed-in main { width: min(100% - 2rem, 72rem); margin: clamp(1.5rem, 5vw, 4rem) auto; }
+    body.signed-in main > section { padding: clamp(1rem, 3vw, 2rem); }
+    #organizations { padding: 0; list-style: none; }
+    #organizations > li + li { margin-top: 1rem; }
+    #organizations summary { cursor: pointer; font-weight: 750; padding: .8rem 0; font-size: 1.2rem; }
+    .workspace-layout { display: grid; grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr); gap: 1rem; margin-block: .75rem 1.25rem; }
+    .workspace-layout nav { display: flex; flex-direction: column; gap: .4rem; align-self: start; padding: .75rem; background: #101010; border-radius: .75rem; }
+    .workspace-layout nav button { text-align: left; border: 0; background: transparent; color: #eee; }
+    .workspace-layout nav button[aria-current] { background: #ffcc00; color: #151515; }
+    .workspace-layout section { background: #1e1e1e; }
+    .workspace-layout h2 { margin-top: 0; }
+    .workspace-layout form { max-width: 34rem; }
+    .workspace-layout label { display: grid; gap: .35rem; }
+    .workspace-layout select { font: inherit; padding: .75rem; border-radius: .5rem; border: 1px solid #666; }
+    .workspace-layout p[role="status"]:empty { display: none; }
+    .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; }
+    .metrics div { padding: 1rem; border: 1px solid #414141; border-radius: .65rem; color: #ddd; }
+    .metrics strong { display: block; font-size: 2rem; }
+    @media (max-width: 44rem) {
+      .workspace-layout { grid-template-columns: minmax(0, 1fr); }
+      .workspace-layout nav { flex-direction: row; flex-wrap: wrap; }
+    }
   </style>
 </head>
 <body>
@@ -42,6 +64,6 @@
     <p id="status" role="status">Checking access…</p>
   </section>
 </main>
-<script type="module" src="./login.js"></script>
+<script type="module" src="./login.js?v=workspace-dashboard"></script>
 </body>
 </html>
