@@ -14,13 +14,14 @@ function reviewStatusLabel(status) {
 }
 
 const login = document.querySelector("#login");
+const portalHeading = document.querySelector("#portal-heading");
 const workspace = document.querySelector("#workspace");
 const status = document.querySelector("#status");
 const signOut = document.querySelector("#logout");
 const projectUrl = document.querySelector('[name="portal-supabase-url"]').content;
 const publishableKey = document.querySelector('[name="portal-supabase-publishable-key"]').content;
 
-function organizationPanel(client, organization, membership) {
+function organizationPanel(client, organization, membership, onNameChange) {
   const panel = document.createElement("details");
   const summary = document.createElement("summary");
   summary.textContent = organization.name;
@@ -325,6 +326,7 @@ function organizationPanel(client, organization, membership) {
         .eq("id", organization.id).select("name").single();
       if (error) throw error;
       summary.textContent = data.name;
+      onNameChange?.(data.name);
       feedback.textContent = "Profile saved.";
     });
     onSubmit(request, async feedback => {
@@ -529,6 +531,14 @@ async function start() {
 
   async function refresh() {
     const { data: { session } } = await client.auth.getSession();
+    const metadata = session?.user.user_metadata;
+    const personName = [metadata?.full_name, metadata?.name]
+      .find(value => typeof value === "string" && value.trim())?.trim();
+    const greet = name => {
+      if (portalHeading) portalHeading.textContent = name ? `Welcome, ${name}` : "Welcome";
+    };
+    if (session) greet(personName);
+    else if (portalHeading) portalHeading.textContent = "Artist & Label Login";
     login.hidden = Boolean(session);
     workspace.hidden = !session;
     document.body.classList.toggle("signed-in", Boolean(session));
@@ -549,11 +559,14 @@ async function start() {
       return;
     }
 
-    for (const organization of data) {
+    const assigned = data.filter(organization => memberships.data.some(entry => entry.organization_id === organization.id));
+    const singleOrganization = assigned.length === 1;
+    if (singleOrganization) greet(assigned[0].name);
+    for (const organization of assigned) {
       const item = document.createElement("li");
       const membership = memberships.data.find(entry => entry.organization_id === organization.id);
       if (!membership) continue;
-      item.append(organizationPanel(client, organization, membership));
+      item.append(organizationPanel(client, organization, membership, singleOrganization ? greet : undefined));
       list.append(item);
     }
     if (list.children.length === 1) list.querySelector("details").open = true;
