@@ -34,6 +34,7 @@ function organizationPanel(client, organization, membership, onNameChange) {
         <button type="button" data-view="overview" aria-current="page">Overview</button>
         <button type="button" data-view="profile">Organization profile</button>
         <button type="button" data-view="roster">Artist roster</button>
+        <button type="button" data-view="coverage">Coverage &amp; Performance</button>
         <button type="button" data-view="releases">Releases &amp; Announcements</button>
       </nav>
       <div>
@@ -75,6 +76,11 @@ function organizationPanel(client, organization, membership, onNameChange) {
       <button type="submit">Request artist access</button>
       <p role="status"></p>
     </form>
+        </section>
+        <section data-panel="coverage" hidden>
+          <h2>Coverage &amp; Performance</h2>
+          <p data-coverage-status role="status"></p>
+          <ul data-coverage-list aria-label="Published coverage"></ul>
         </section>
         <section data-panel="releases" hidden>
           <h2>Releases &amp; Announcements</h2>
@@ -122,6 +128,7 @@ function organizationPanel(client, organization, membership, onNameChange) {
       }
       for (const view of viewPanels) view.hidden = view.dataset.panel !== button.dataset.view;
       if (button.dataset.view === "releases") void loadReleases();
+      if (button.dataset.view === "coverage") void loadCoverage();
     });
   }
 
@@ -259,6 +266,51 @@ function organizationPanel(client, organization, membership, onNameChange) {
       });
     } catch {
       showList(releaseHistory, [], "Could not load submissions.");
+    }
+  }
+
+  async function loadCoverage() {
+    const status = content.querySelector("[data-coverage-status]");
+    const list = content.querySelector("[data-coverage-list]");
+    status.textContent = "Loading published coverage…";
+    list.replaceChildren();
+    try {
+      const { data, error } = await client.from("portal_submissions")
+        .select("title,coverage_channel,coverage_url,portal_artists(name),portal_coverage_snapshots(views_7d,views_30d,period_end)")
+        .eq("organization_id", organization.id).eq("status", "published")
+        .order("created_at", { ascending: false }).limit(50);
+      if (error) throw error;
+      status.textContent = data.length ? "" : "No published coverage yet.";
+      const formatter = new Intl.NumberFormat();
+      for (const row of data) {
+        const item = document.createElement("li");
+        const title = document.createElement("strong");
+        title.textContent = `${row.portal_artists?.name ?? "Artist"} · ${row.title}`;
+        item.append(title);
+        let url;
+        try { url = new URL(row.coverage_url); } catch { continue; }
+        if (url.protocol !== "https:") continue;
+        const link = document.createElement("a");
+        link.href = url.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = coverageChannels[row.coverage_channel] ?? "View coverage";
+        const placement = document.createElement("p");
+        placement.append(link);
+        item.append(placement);
+        if (row.coverage_channel === "website") {
+          const snapshot = row.portal_coverage_snapshots;
+          const stats = document.createElement("p");
+          stats.textContent = snapshot
+            ? `7-day views: ${formatter.format(snapshot.views_7d)} · 30-day views: ${formatter.format(snapshot.views_30d)} · Through ${snapshot.period_end}`
+            : "Article views are unavailable.";
+          item.append(stats);
+        }
+        list.append(item);
+      }
+    } catch {
+      list.replaceChildren();
+      status.textContent = "Could not load coverage. Reopen this view to try again.";
     }
   }
 
