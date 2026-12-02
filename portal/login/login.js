@@ -173,10 +173,48 @@ function organizationPanel(client, organization, membership) {
     Intl.DateTimeFormat().resolvedOptions().timeZone || "your local time";
   let releaseLoad = 0;
 
+  function addResponseForm(item, row) {
+    const form = document.createElement("form");
+    form.innerHTML = `
+      <label>Response note <textarea name="note" rows="3" maxlength="10000"></textarea></label>
+      <label>Private listening link <input name="listening" type="url" maxlength="2048" pattern="https://.+"></label>
+      <label>Press materials link <input name="press" type="url" maxlength="2048" pattern="https://.+"></label>
+      <button type="submit">Send update</button>
+      <p role="status"></p>`;
+    onSubmit(form, async feedback => {
+      const values = new FormData(form);
+      const note = values.get("note").trim();
+      const listening = values.get("listening").trim();
+      const press = values.get("press").trim();
+      if (!note && !listening && !press) {
+        feedback.textContent = "Add a note or a link.";
+        return;
+      }
+      const { data, error } = await client.rpc("portal_respond_to_submission", {
+        submission_id: row.id,
+        expected_note: row.response_to_submitter,
+        response_note: note || null,
+        listening_link: listening || null,
+        press_link: press || null,
+      });
+      if (error) throw error;
+      if (!data) {
+        feedback.textContent = "This request changed. Reopen Releases & Announcements to refresh it.";
+        return;
+      }
+      await loadHistory();
+    });
+    const disclosure = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Respond to LaMezcla";
+    disclosure.append(summary, form);
+    item.append(disclosure);
+  }
+
   async function loadHistory() {
     try {
       const { data, error } = await client.from("portal_submissions")
-        .select("title,purpose,status,response_to_submitter,portal_artists(name)")
+        .select("id,title,purpose,status,response_to_submitter,partner_response,portal_artists(name)")
         .eq("organization_id", organization.id).order("created_at", { ascending: false }).limit(25);
       if (error) throw error;
       showList(releaseHistory, data.map(row => {
@@ -184,8 +222,11 @@ function organizationPanel(client, organization, membership) {
         const purpose = row.purpose === "paid_campaign" ? "Campaign inquiry" : "Editorial pitch";
         const status = row.status.replaceAll("_", " ");
         const response = row.response_to_submitter ? ` · LaMezcla: ${row.response_to_submitter}` : "";
-        return `${artist} · ${row.title} · ${purpose} · ${status}${response}`;
+        return `${artist} · ${row.title} · ${purpose} · ${status}${response}${row.partner_response ? ` · Partner update: ${row.partner_response}` : ""}`;
       }), "No submissions yet.");
+      if (membership) data.forEach((row, index) => {
+        if (row.status === "needs_info") addResponseForm(releaseHistory.children[index], row);
+      });
     } catch {
       showList(releaseHistory, [], "Could not load submissions.");
     }
@@ -322,7 +363,7 @@ function staffReviewQueue(client) {
       ["Organization", row.portal_organizations?.name], ["Submission type", row.kind],
       ["Purpose", row.purpose === "editorial" ? "Editorial pitch" : "Paid campaign inquiry"],
       ["Announcement date", row.announcement_date], ["Release or event date", row.release_or_event_date],
-      ["Embargo", embargo], ["Notes", row.notes],
+      ["Embargo", embargo], ["Notes", row.notes], ["Partner update", row.partner_response],
     ]) {
       if (!value) continue;
       const term = document.createElement("dt");
@@ -391,7 +432,7 @@ function staffReviewQueue(client) {
     refreshButton.disabled = true;
     try {
       let query = client.from("portal_submissions")
-        .select("id,title,kind,purpose,status,response_to_submitter,notes,announcement_date,release_or_event_date,embargo_until,listening_url,press_materials_url,portal_artists(name),portal_organizations(name)")
+        .select("id,title,kind,purpose,status,response_to_submitter,partner_response,notes,announcement_date,release_or_event_date,embargo_until,listening_url,press_materials_url,portal_artists(name),portal_organizations(name)")
         .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(50);
       if (filter.value) query = query.eq("status", filter.value);
       const { data, error } = await query;
