@@ -27,6 +27,10 @@
     #organizations { padding: 0; list-style: none; }
     #organizations > li + li { margin-top: 1rem; }
     #organizations summary { cursor: pointer; font-weight: 750; padding: .8rem 0; font-size: 1.2rem; }
+    .workspace-name { font-size: 1.2rem; margin: 0 0 .75rem; }
+    .portal-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 2rem; }
+    #account-line { margin: 0 0 0 auto; text-align: right; overflow-wrap: anywhere; }
+    #logout { display: block; margin: 1rem 0 0 auto; }
     .workspace-layout { display: grid; grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr); gap: 1rem; margin-block: .75rem 1.25rem; }
     .workspace-layout nav { display: flex; flex-direction: column; gap: .4rem; align-self: start; padding: .75rem; background: #101010; border-radius: .75rem; }
     .workspace-layout nav button { text-align: left; border: 0; background: transparent; color: #eee; }
@@ -82,7 +86,10 @@
 </head>
 <body>
 <main>
-  <a class="portal-wordmark" href="../../" aria-label="LaMezcla Artists">LaMezcla<span>.</span>Artists</a>
+  <header class="portal-topbar">
+    <a class="portal-wordmark" href="../../" aria-label="LaMezcla Artists">LaMezcla<span>.</span>Artists</a>
+    <p id="account-line" hidden>Signed in as <strong id="account"></strong>.</p>
+  </header>
   <h1 id="portal-heading">Artist &amp; Label Login</h1>
   <section aria-label="Portal access">
     <form id="login" hidden>
@@ -91,13 +98,12 @@
       <button type="submit">Send sign-in link</button>
     </form>
     <div id="workspace" hidden>
-      <p>Signed in as <strong id="account"></strong>.</p>
       <ul id="organizations" aria-label="Organizations"></ul>
       <button id="logout" type="button">Sign out</button>
     </div>
     <p id="status" role="status">Checking access…</p>
   </section>
 </main>
-<script type="module" src="./login.js?v=published-articles-1"></script>
+<script type="module" src="./login.js?v=open-workspace-1"></script>
 </body>
 </html>
