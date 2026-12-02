@@ -55,12 +55,22 @@
     .staff-queue a { display: inline-block; margin: 0 1rem .75rem 0; }
     .staff-queue form { max-width: 34rem; margin-top: 1rem; }
     .staff-queue form label { display: grid; gap: .35rem; }
+    .portal-wordmark {
+      display: inline-block;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: clamp(2rem, 5vw, 3.5rem);
+      font-weight: 900;
+      letter-spacing: -.07em;
+      line-height: 1.05;
+      text-decoration: none;
+    }
+    #portal-heading { margin-block: .7em .65em; overflow-wrap: anywhere; }
   </style>
 </head>
 <body>
 <main>
-  <a href="../../">LaMezcla<span>.</span>Artists</a>
-  <h1>Artist &amp; Label Login</h1>
+  <a class="portal-wordmark" href="../../" aria-label="LaMezcla Artists">LaMezcla<span>.</span>Artists</a>
+  <h1 id="portal-heading">Artist &amp; Label Login</h1>
   <section aria-label="Portal access">
     <form id="login" hidden>
       <label for="email">Invited email address</label>
@@ -75,6 +85,6 @@
     <p id="status" role="status">Checking access…</p>
   </section>
 </main>
-<script type="module" src="./login.js?v=coverage-outcomes-1"></script>
+<script type="module" src="./login.js?v=welcome-header-1"></script>
 </body>
 </html>
