@@ -284,6 +284,136 @@ function organizationPanel(client, organization, membership) {
   return panel;
 }
 
+function staffReviewQueue(client) {
+  const queue = document.createElement("section");
+  queue.className = "staff-queue";
+  queue.innerHTML = `
+    <h2>Staff review queue</h2>
+    <label>Review status
+      <select>
+        <option value="">All statuses</option>
+        <option value="submitted">Submitted</option>
+        <option value="in_review">In review</option>
+        <option value="needs_info">Needs info</option>
+        <option value="reviewed">Reviewed</option>
+      </select>
+    </label>
+    <button type="button">Refresh queue</button>
+    <p role="status"></p>
+    <div data-queue-items></div>`;
+  const filter = queue.querySelector("select");
+  const feedback = queue.querySelector('[role="status"]');
+  const items = queue.querySelector("[data-queue-items]");
+  const refreshButton = queue.querySelector("button");
+  const statuses = Array.from(filter.options).filter(option => option.value);
+  let requestNumber = 0;
+
+  function reviewCard(row) {
+    const card = document.createElement("details");
+    const heading = document.createElement("summary");
+    heading.textContent = `${row.title} · ${row.portal_artists?.name ?? "Artist"} · ${row.status.replaceAll("_", " ")}`;
+    card.append(heading);
+    const details = document.createElement("dl");
+    const embargo = row.embargo_until
+      ? new Date(row.embargo_until).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) +
+        " (" + Intl.DateTimeFormat().resolvedOptions().timeZone + ")"
+      : null;
+    for (const [label, value] of [
+      ["Organization", row.portal_organizations?.name], ["Submission type", row.kind],
+      ["Purpose", row.purpose === "editorial" ? "Editorial pitch" : "Paid campaign inquiry"],
+      ["Announcement date", row.announcement_date], ["Release or event date", row.release_or_event_date],
+      ["Embargo", embargo], ["Notes", row.notes],
+    ]) {
+      if (!value) continue;
+      const term = document.createElement("dt");
+      const definition = document.createElement("dd");
+      term.textContent = label;
+      definition.textContent = value;
+      details.append(term, definition);
+    }
+    card.append(details);
+    for (const [label, raw] of [["Private listening link", row.listening_url], ["Press materials", row.press_materials_url]]) {
+      if (!raw) continue;
+      let url;
+      try { url = new URL(raw); } catch { continue; }
+      if (url?.protocol !== "https:") continue;
+      const link = document.createElement("a");
+      link.href = url.href;
+      link.rel = "noopener noreferrer";
+      link.target = "_blank";
+      link.textContent = label;
+      card.append(link);
+    }
+
+    const form = document.createElement("form");
+    form.innerHTML = `
+      <label>Status <select name="status"></select></label>
+      <label>Reply to partner <textarea name="reply" rows="3" maxlength="10000"></textarea></label>
+      <button type="submit">Save review</button>
+      <p role="status"></p>`;
+    const select = form.elements.namedItem("status");
+    select.replaceChildren(...statuses.map(option => new Option(option.text, option.value)));
+    select.value = row.status;
+    const reply = form.elements.namedItem("reply");
+    reply.value = row.response_to_submitter ?? "";
+    const save = form.querySelector("button");
+    const message = form.querySelector('[role="status"]');
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      save.disabled = true;
+      message.textContent = "Saving review…";
+      try {
+        const { data, error } = await client.from("portal_submissions")
+          .update({ status: select.value, response_to_submitter: reply.value.trim() || null })
+          .eq("id", row.id).eq("status", row.status)
+          .select("status,response_to_submitter").maybeSingle();
+        if (error) throw error;
+        if (!data) {
+          message.textContent = "This review changed since you opened it. Refresh the queue before saving.";
+          return;
+        }
+        row.status = data.status;
+        heading.textContent = `${row.title} · ${row.portal_artists?.name ?? "Artist"} · ${row.status.replaceAll("_", " ")}`;
+        message.textContent = "Review saved. The partner can see this update in their workspace.";
+      } catch {
+        message.textContent = "Could not save the review. Try again.";
+      } finally {
+        save.disabled = false;
+      }
+    });
+    card.append(form);
+    return card;
+  }
+
+  async function load() {
+    const current = ++requestNumber;
+    feedback.textContent = "Loading submissions…";
+    refreshButton.disabled = true;
+    try {
+      let query = client.from("portal_submissions")
+        .select("id,title,kind,purpose,status,response_to_submitter,notes,announcement_date,release_or_event_date,embargo_until,listening_url,press_materials_url,portal_artists(name),portal_organizations(name)")
+        .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(50);
+      if (filter.value) query = query.eq("status", filter.value);
+      const { data, error } = await query;
+      if (current !== requestNumber) return;
+      if (error) throw error;
+      items.replaceChildren(...data.map(reviewCard));
+      feedback.textContent = data.length ? `Showing ${data.length} recent submissions.` : "No submissions match this status.";
+    } catch {
+      if (current !== requestNumber) return;
+      items.replaceChildren();
+      feedback.textContent = "Could not load submissions.";
+    } finally {
+      if (current === requestNumber) refreshButton.disabled = false;
+    }
+  }
+
+  filter.addEventListener("change", load);
+  refreshButton.addEventListener("click", load);
+  void load();
+  return queue;
+}
+
 async function start() {
   if (!projectUrl || !publishableKey) {
     status.textContent = "The private test login is awaiting setup.";
@@ -303,11 +433,13 @@ async function start() {
     document.querySelector("#account").textContent = session?.user.email ?? "";
     const list = document.querySelector("#organizations");
     list.replaceChildren();
+    workspace.querySelector(".staff-queue")?.remove();
     if (!session) return;
 
-    const [{ data, error }, memberships] = await Promise.all([
+    const [{ data, error }, memberships, staff] = await Promise.all([
       client.from("portal_organizations").select("id,name,kind,website_url,logo_url,press_email").order("name"),
       client.from("portal_organization_members").select("organization_id,role"),
+      client.from("portal_staff").select("user_id").maybeSingle(),
     ]);
     if (error || memberships.error) {
       status.textContent = "Signed in. Organization access is temporarily unavailable.";
@@ -317,11 +449,14 @@ async function start() {
     for (const organization of data) {
       const item = document.createElement("li");
       const membership = memberships.data.find(entry => entry.organization_id === organization.id);
+      if (!membership) continue;
       item.append(organizationPanel(client, organization, membership));
       list.append(item);
     }
-    if (data.length === 1) list.querySelector("details").open = true;
-    if (!data.length) status.textContent = "No organization workspace has been assigned to this account.";
+    if (list.children.length === 1) list.querySelector("details").open = true;
+    if (staff.data) signOut.before(staffReviewQueue(client));
+    if (staff.error) status.textContent = "Could not verify staff access.";
+    else if (!list.children.length && !staff.data) status.textContent = "No organization workspace has been assigned to this account.";
   }
 
   login.addEventListener("submit", async event => {
