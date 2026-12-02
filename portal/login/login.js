@@ -79,6 +79,17 @@ function organizationPanel(client, organization, membership, onNameChange) {
         </section>
         <section data-panel="coverage" hidden>
           <h2>Coverage &amp; Performance</h2>
+          <label>Artist <select data-stats-artist><option value="">All approved artists</option></select></label>
+          <label>View period
+            <select data-stats-period>
+              <option value="lifetime_views">Lifetime</option>
+              <option value="views_7d">Last 7 days</option>
+              <option value="views_30d">Last 30 days</option>
+            </select>
+          </label>
+          <p data-stats-summary role="status"></p>
+          <ul data-stats-list aria-label="WordPress article performance"></ul>
+          <h3>Published placements</h3>
           <p data-coverage-status role="status"></p>
           <ul data-coverage-list aria-label="Published coverage"></ul>
         </section>
@@ -128,7 +139,10 @@ function organizationPanel(client, organization, membership, onNameChange) {
       }
       for (const view of viewPanels) view.hidden = view.dataset.panel !== button.dataset.view;
       if (button.dataset.view === "releases") void loadReleases();
-      if (button.dataset.view === "coverage") void loadCoverage();
+      if (button.dataset.view === "coverage") {
+        void loadCoverage();
+        void loadArtistStats();
+      }
     });
   }
 
@@ -268,6 +282,84 @@ function organizationPanel(client, organization, membership, onNameChange) {
       showList(releaseHistory, [], "Could not load submissions.");
     }
   }
+
+  const statsArtist = content.querySelector("[data-stats-artist]");
+  const statsPeriod = content.querySelector("[data-stats-period]");
+  const statsSummary = content.querySelector("[data-stats-summary]");
+  const statsList = content.querySelector("[data-stats-list]");
+  let articleStats = [];
+  let statsLoad = 0;
+
+  function renderArtistStats() {
+    statsList.replaceChildren();
+    const period = statsPeriod.value;
+    const uniquePosts = new Map();
+    for (const row of articleStats) {
+      if (statsArtist.value && statsArtist.value !== row.artist_id) continue;
+      const previous = uniquePosts.get(row.wordpress_post_id);
+      if (!previous || row.period_end > previous.period_end) uniquePosts.set(row.wordpress_post_id, row);
+    }
+    const articles = Array.from(uniquePosts.values()).sort((a, b) => b.published_on.localeCompare(a.published_on));
+    if (!articles.length) {
+      statsSummary.textContent = "No matched WordPress articles for this selection.";
+      return;
+    }
+    const formatter = new Intl.NumberFormat();
+    const views = articles.reduce((total, row) => total + Number(row[period]), 0);
+    statsSummary.textContent = `${formatter.format(views)} views across ${articles.length} matched ${articles.length === 1 ? "article" : "articles"}`;
+    for (const row of articles) {
+      const item = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = row.article_url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = row.title;
+      item.append(link, ` · ${formatter.format(row[period])} views · Published ${row.published_on} · Stats through ${row.period_end}`);
+      statsList.append(item);
+    }
+  }
+
+  async function loadArtistStats() {
+    const request = ++statsLoad;
+    statsSummary.textContent = "Loading WordPress stats…";
+    statsList.replaceChildren();
+    statsArtist.disabled = statsPeriod.disabled = true;
+    try {
+      const { data: roster, error: rosterError } = await client.from("portal_organization_artists")
+        .select("artist_id,portal_artists(name)").eq("organization_id", organization.id);
+      if (rosterError) throw rosterError;
+      const artists = roster.filter(row => row.portal_artists?.name)
+        .sort((a, b) => a.portal_artists.name.localeCompare(b.portal_artists.name));
+      const rows = [];
+      if (artists.length) {
+        const ids = artists.map(row => row.artist_id);
+        const pageSize = 500;
+        for (let offset = 0; ; offset += pageSize) {
+          const { data, error } = await client.from("portal_artist_article_stats")
+            .select("artist_id,wordpress_post_id,title,article_url,published_on,views_7d,views_30d,lifetime_views,period_end")
+            .in("artist_id", ids).order("artist_id").order("wordpress_post_id")
+            .range(offset, offset + pageSize - 1);
+          if (error) throw error;
+          if (request !== statsLoad) return;
+          rows.push(...data);
+          if (data.length < pageSize) break;
+        }
+      }
+      if (request !== statsLoad) return;
+      const previous = statsArtist.value;
+      statsArtist.replaceChildren(new Option("All approved artists", ""),
+        ...artists.map(row => new Option(row.portal_artists.name, row.artist_id)));
+      if (artists.some(row => row.artist_id === previous)) statsArtist.value = previous;
+      articleStats = rows;
+      renderArtistStats();
+      statsArtist.disabled = statsPeriod.disabled = false;
+    } catch {
+      if (request === statsLoad) statsSummary.textContent = "Could not load WordPress stats. Reopen this view to retry.";
+    }
+  }
+
+  statsArtist.addEventListener("change", renderArtistStats);
+  statsPeriod.addEventListener("change", renderArtistStats);
 
   async function loadCoverage() {
     const status = content.querySelector("[data-coverage-status]");
