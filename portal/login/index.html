@@ -34,8 +34,10 @@
     .workspace-layout section { background: #1e1e1e; }
     .workspace-layout h2 { margin-top: 0; }
     .workspace-layout form { max-width: 34rem; }
+    .workspace-layout [data-timezone] { display: contents; }
     .workspace-layout label { display: grid; gap: .35rem; }
-    .workspace-layout select { font: inherit; padding: .75rem; border-radius: .5rem; border: 1px solid #666; }
+    .workspace-layout textarea { width: 100%; resize: vertical; }
+    .workspace-layout select, .workspace-layout textarea { font: inherit; padding: .75rem; border-radius: .5rem; border: 1px solid #666; }
     .workspace-layout p[role="status"]:empty { display: none; }
     .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; }
     .metrics div { padding: 1rem; border: 1px solid #414141; border-radius: .65rem; color: #ddd; }
@@ -64,6 +66,6 @@
     <p id="status" role="status">Checking access…</p>
   </section>
 </main>
-<script type="module" src="./login.js?v=workspace-dashboard"></script>
+<script type="module" src="./login.js?v=releases-1"></script>
 </body>
 </html>
