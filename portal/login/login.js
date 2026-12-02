@@ -18,6 +18,7 @@ function organizationPanel(client, organization, membership) {
         <button type="button" data-view="overview" aria-current="page">Overview</button>
         <button type="button" data-view="profile">Organization profile</button>
         <button type="button" data-view="roster">Artist roster</button>
+        <button type="button" data-view="releases">Releases &amp; Announcements</button>
       </nav>
       <div>
         <section data-panel="overview">
@@ -59,6 +60,38 @@ function organizationPanel(client, organization, membership) {
       <p role="status"></p>
     </form>
         </section>
+        <section data-panel="releases" hidden>
+          <h2>Releases &amp; Announcements</h2>
+          <p data-release-access role="status"></p>
+          <form data-release-form hidden>
+            <label>Artist <select name="artist_id" required></select></label>
+            <label>Submission type
+              <select name="kind">
+                <option value="single">Single</option><option value="ep">EP</option>
+                <option value="album">Album</option><option value="video">Video</option>
+                <option value="tour">Tour</option><option value="event">Event</option>
+                <option value="announcement">Announcement</option><option value="other">Other</option>
+              </select>
+            </label>
+            <label>Purpose
+              <select name="purpose">
+                <option value="editorial">Editorial pitch</option>
+                <option value="paid_campaign">Paid campaign inquiry</option>
+              </select>
+            </label>
+            <label>Title <input name="title" required maxlength="250"></label>
+            <label>Announcement date (optional) <input name="announcement_date" type="date"></label>
+            <label>Release or event date (optional) <input name="release_or_event_date" type="date"></label>
+            <label>Embargo (optional, <span data-timezone></span>) <input name="embargo_until" type="datetime-local"></label>
+            <label>Private listening link (optional) <input name="listening_url" type="url" maxlength="2048" pattern="https://.+"></label>
+            <label>Press materials link (optional) <input name="press_materials_url" type="url" maxlength="2048" pattern="https://.+"></label>
+            <label>Notes (optional) <textarea name="notes" rows="4" maxlength="10000"></textarea></label>
+            <button type="submit">Send submission</button>
+            <p role="status"></p>
+          </form>
+          <h3>Recent submissions</h3>
+          <ul aria-label="Recent submissions"></ul>
+        </section>
       </div>
     </div>`;
   panel.append(content);
@@ -72,6 +105,7 @@ function organizationPanel(client, organization, membership) {
         else control.removeAttribute("aria-current");
       }
       for (const view of viewPanels) view.hidden = view.dataset.panel !== button.dataset.view;
+      if (button.dataset.view === "releases") void loadReleases();
     });
   }
 
@@ -127,6 +161,86 @@ function organizationPanel(client, organization, membership) {
       } finally {
         button.disabled = false;
       }
+    });
+  }
+
+  const releases = content.querySelector('[data-panel="releases"]');
+  const releaseForm = releases.querySelector("form");
+  const releaseAccess = releases.querySelector("[data-release-access]");
+  const releaseHistory = releases.querySelector("ul");
+  const artistSelect = releaseForm.elements.namedItem("artist_id");
+  releases.querySelector("[data-timezone]").textContent =
+    Intl.DateTimeFormat().resolvedOptions().timeZone || "your local time";
+  let releaseLoad = 0;
+
+  async function loadHistory() {
+    try {
+      const { data, error } = await client.from("portal_submissions")
+        .select("title,purpose,status,response_to_submitter,portal_artists(name)")
+        .eq("organization_id", organization.id).order("created_at", { ascending: false }).limit(25);
+      if (error) throw error;
+      showList(releaseHistory, data.map(row => {
+        const artist = row.portal_artists?.name ?? "Artist";
+        const purpose = row.purpose === "paid_campaign" ? "Campaign inquiry" : "Editorial pitch";
+        const status = row.status.replaceAll("_", " ");
+        const response = row.response_to_submitter ? ` · LaMezcla: ${row.response_to_submitter}` : "";
+        return `${artist} · ${row.title} · ${purpose} · ${status}${response}`;
+      }), "No submissions yet.");
+    } catch {
+      showList(releaseHistory, [], "Could not load submissions.");
+    }
+  }
+
+  async function loadReleases() {
+    const load = ++releaseLoad;
+    releaseForm.hidden = true;
+    releaseAccess.textContent = "Loading approved artists…";
+    void loadHistory();
+    try {
+      const { data, error } = await client.from("portal_organization_artists")
+        .select("artist_id,portal_artists(name)").eq("organization_id", organization.id);
+      if (load !== releaseLoad) return;
+      if (error) throw error;
+      const previous = artistSelect.value;
+      const artists = data.filter(row => row.portal_artists?.name)
+        .sort((a, b) => a.portal_artists.name.localeCompare(b.portal_artists.name));
+      artistSelect.replaceChildren(...artists.map(row => new Option(row.portal_artists.name, row.artist_id)));
+      if (artists.some(row => row.artist_id === previous)) artistSelect.value = previous;
+      releaseAccess.textContent = !membership ? "Organization membership is required to submit."
+        : artists.length ? "" : "Request artist access from Artist roster before submitting.";
+      releaseForm.hidden = !membership || !artists.length;
+    } catch {
+      if (load === releaseLoad) releaseAccess.textContent = "Could not load approved artists. Reopen this view to retry.";
+    }
+  }
+
+  if (membership) {
+    onSubmit(releaseForm, async feedback => {
+      const form = new FormData(releaseForm);
+      const title = form.get("title").trim();
+      if (!title) {
+        feedback.textContent = "Enter a title.";
+        return;
+      }
+
+      const embargo = form.get("embargo_until");
+      const { error } = await client.from("portal_submissions").insert({
+        organization_id: organization.id,
+        artist_id: form.get("artist_id"),
+        kind: form.get("kind"),
+        purpose: form.get("purpose"),
+        title,
+        notes: form.get("notes").trim(),
+        announcement_date: form.get("announcement_date") || null,
+        release_or_event_date: form.get("release_or_event_date") || null,
+        embargo_until: embargo ? new Date(embargo).toISOString() : null,
+        listening_url: form.get("listening_url").trim() || null,
+        press_materials_url: form.get("press_materials_url").trim() || null,
+      });
+      if (error) throw error;
+      releaseForm.reset();
+      feedback.textContent = "Submission saved for LaMezcla review.";
+      await loadHistory();
     });
   }
 
