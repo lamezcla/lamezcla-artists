@@ -65,6 +65,19 @@
       text-decoration: none;
     }
     #portal-heading { margin-block: .7em .65em; overflow-wrap: anywhere; }
+    .coverage-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; }
+    .coverage-filters select { min-width: 0; min-height: 2.65rem; background: #171717; }
+    [data-panel="coverage"] h3 { margin: 1.6rem 0 .6rem; }
+    [data-panel="coverage"] [role="status"] { font-size: .875rem; }
+    [data-stats-list], [data-coverage-list] { padding: 0; margin: 0; list-style: none; }
+    [data-stats-list] > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .8rem; padding: .85rem 0; border-bottom: 1px solid #3b3b3b; }
+    [data-stats-list] a { font-weight: 650; text-decoration-color: #777; text-underline-offset: .18em; overflow-wrap: anywhere; }
+    [data-stats-list] a:hover { text-decoration-color: #ffcc00; }
+    [data-stats-list] p { margin: .3rem 0 0; font-size: .85rem; }
+    [data-stats-list] > li > span { color: #ffdc55; background: #30291a; padding: .25rem .5rem; border-radius: .45rem; font-size: .85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    [data-coverage-list] > li { padding: .85rem; border: 1px solid #444; border-radius: .65rem; margin-bottom: .6rem; }
+    [data-coverage-list] p { margin: .45rem 0 0; }
+    @media (max-width: 27rem) { [data-stats-list] > li { grid-template-columns: 1fr; } [data-stats-list] > li > span { justify-self: start; } }
   </style>
 </head>
 <body>
@@ -85,6 +98,6 @@
     <p id="status" role="status">Checking access…</p>
   </section>
 </main>
-<script type="module" src="./login.js?v=lifetime-coverage-1"></script>
+<script type="module" src="./login.js?v=coverage-design-1"></script>
 </body>
 </html>
