@@ -95,8 +95,8 @@ function organizationPanel(client, organization, membership, onNameChange) {
             <div data-wordpress-metric><strong data-report-count></strong>Matched articles</div>
             <div><strong data-app-track-count></strong>Verified app tracks</div>
           </div>
-          <h3 data-articles-heading hidden>WordPress articles</h3>
-          <ul data-stats-list aria-label="WordPress article performance"></ul>
+          <h3 data-articles-heading hidden>Published Articles</h3>
+          <ul data-stats-list aria-label="Published article performance"></ul>
           <h3>Published placements</h3>
           <p data-coverage-status role="status"></p>
           <ul data-coverage-list aria-label="Published coverage"></ul>
@@ -320,7 +320,7 @@ function organizationPanel(client, organization, membership, onNameChange) {
     articlesHeading.hidden = !articles.length;
     for (const card of metrics.querySelectorAll("[data-wordpress-metric]")) card.hidden = !articles.length;
     if (!articles.length) {
-      statsSummary.textContent = "No matched WordPress articles for this selection.";
+      statsSummary.textContent = "No matched published articles for this selection.";
       return;
     }
     const views = articles.reduce((total, row) => total + Number(row[period]), 0);
@@ -332,7 +332,7 @@ function organizationPanel(client, organization, membership, onNameChange) {
     const dates = new Set(articles.map(row => row.period_end));
     const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
     const displayDate = date => dateFormat.format(new Date(date + "T00:00:00Z"));
-    statsSummary.textContent = dates.size === 1 ? `Jetpack stats through ${displayDate(articles[0].period_end)}` : "Jetpack stats · Dates vary by article";
+    statsSummary.textContent = dates.size === 1 ? `Article stats through ${displayDate(articles[0].period_end)}` : "Article stats · Dates vary by article";
     for (const row of articles) {
       const item = document.createElement("li");
       const link = document.createElement("a");
@@ -354,7 +354,7 @@ function organizationPanel(client, organization, membership, onNameChange) {
 
   async function loadArtistStats() {
     const request = ++statsLoad;
-    statsSummary.textContent = "Loading WordPress stats…";
+    statsSummary.textContent = "Loading article stats…";
     content.querySelector("[data-report-metrics]").hidden = true;
     content.querySelector("[data-articles-heading]").hidden = true;
     statsList.replaceChildren();
@@ -406,7 +406,7 @@ function organizationPanel(client, organization, membership, onNameChange) {
       renderArtistStats();
       statsArtist.disabled = statsPeriod.disabled = false;
     } catch {
-      if (request === statsLoad) statsSummary.textContent = "Could not load WordPress stats. Reopen this view to retry.";
+      if (request === statsLoad) statsSummary.textContent = "Could not load article stats. Reopen this view to retry.";
     }
   }
 
