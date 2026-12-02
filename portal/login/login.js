@@ -13,6 +13,21 @@ function organizationPanel(client, organization, membership) {
 
   const content = document.createElement("div");
   content.innerHTML = `
+    <div class="workspace-layout">
+      <nav aria-label="Workspace views">
+        <button type="button" data-view="overview" aria-current="page">Overview</button>
+        <button type="button" data-view="profile">Organization profile</button>
+        <button type="button" data-view="roster">Artist roster</button>
+      </nav>
+      <div>
+        <section data-panel="overview">
+          <h2>Workspace overview</h2>
+          <div class="metrics">
+            <div><strong data-metric="artists">—</strong>Approved artists</div>
+            <div><strong data-metric="requests">—</strong>Pending roster requests</div>
+          </div>
+        </section>
+        <section data-panel="profile" hidden>
     <h2>Organization profile</h2>
     <form>
       <label>Company name <input name="name" required maxlength="200"></label>
@@ -31,6 +46,8 @@ function organizationPanel(client, organization, membership) {
       <button type="submit">Save profile</button>
       <p role="status"></p>
     </form>
+        </section>
+        <section data-panel="roster" hidden>
     <h2>Artist roster</h2>
     <ul aria-label="Approved artists"></ul>
     <h3>Roster requests</h3>
@@ -40,8 +57,23 @@ function organizationPanel(client, organization, membership) {
       <label>Representation link (optional) <input name="proof" type="url" maxlength="2048" pattern="https://.+"></label>
       <button type="submit">Request artist access</button>
       <p role="status"></p>
-    </form>`;
+    </form>
+        </section>
+      </div>
+    </div>`;
   panel.append(content);
+
+  const viewButtons = content.querySelectorAll("[data-view]");
+  const viewPanels = content.querySelectorAll("[data-panel]");
+  for (const button of viewButtons) {
+    button.addEventListener("click", () => {
+      for (const control of viewButtons) {
+        if (control === button) control.setAttribute("aria-current", "page");
+        else control.removeAttribute("aria-current");
+      }
+      for (const view of viewPanels) view.hidden = view.dataset.panel !== button.dataset.view;
+    });
+  }
 
   const [profile, request] = content.querySelectorAll("form");
   const [rosterList, requestList] = content.querySelectorAll("ul");
@@ -70,6 +102,9 @@ function organizationPanel(client, organization, membership) {
       client.from("portal_roster_requests").select("proposed_artist_name,status,portal_artists(name)")
         .eq("organization_id", organization.id).order("created_at", { ascending: false }),
     ]);
+    content.querySelector('[data-metric="artists"]').textContent = roster.error ? "—" : roster.data.length;
+    content.querySelector('[data-metric="requests"]').textContent = requests.error
+      ? "—" : requests.data.filter(row => row.status === "pending").length;
     showList(rosterList, (roster.data ?? []).map(row => row.portal_artists?.name).filter(Boolean).sort(),
       roster.error ? "Could not load approved artists." : "No approved artists yet.");
     showList(requestList, (requests.data ?? []).map(row => {
@@ -149,6 +184,7 @@ async function start() {
     const { data: { session } } = await client.auth.getSession();
     login.hidden = Boolean(session);
     workspace.hidden = !session;
+    document.body.classList.toggle("signed-in", Boolean(session));
     status.textContent = "";
     document.querySelector("#account").textContent = session?.user.email ?? "";
     const list = document.querySelector("#organizations");
@@ -170,6 +206,7 @@ async function start() {
       item.append(organizationPanel(client, organization, membership));
       list.append(item);
     }
+    if (data.length === 1) list.querySelector("details").open = true;
     if (!data.length) status.textContent = "No organization workspace has been assigned to this account.";
   }
 
