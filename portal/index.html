@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Coverage | LaMezcla Artists</title>
+<style>
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #090909; color: #fafafa; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { border-bottom: 1px solid #333; }
+header a, main { display: block; width: min(100% - 2rem, 64rem); margin: auto; }
+header a { padding-block: 1.1rem; color: inherit; font-weight: 800; text-decoration: none; }
+header span, strong { color: #ffcc00; }
+main { padding-block: clamp(2rem, 6vw, 5rem); }
+h1 { font-size: clamp(2.25rem, 7vw, 4.5rem); margin: 0; letter-spacing: -.06em; }
+p { color: #bdbdbd; }
+section { background: #151515; border: 1px solid #343434; border-radius: 1rem; padding: clamp(1rem, 3vw, 1.75rem); margin-block: 1.5rem; }
+.controls { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; }
+label { display: grid; gap: .4rem; font-weight: 600; }
+select, button { font: inherit; padding: .7rem; border-radius: .5rem; border: 1px solid #555; background: #222; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid #ffcc00; outline-offset: 3px; }
+#count { font-size: 2rem; }
+ol { list-style: none; padding: 0; margin: 0; }
+li { padding-block: 1rem; border-top: 1px solid #343434; }
+li a { color: inherit; font-weight: 650; }
+li time { display: block; margin-top: .35rem; color: #bdbdbd; font-size: .9rem; }
+</style>
+</head>
+<body>
+<header><a href="../">LaMezcla<span>.</span>Artists</a></header>
+<main>
+  <h1>Coverage</h1>
+  <p>Preview with public LaMezcla articles and a sample roster.</p>
+  <section aria-label="Coverage filters and results">
+    <div class="controls">
+      <label>Artist
+        <select id="artist" disabled>
+          <option value="">All artists</option>
+        </select>
+      </label>
+      <button type="button" id="retry" hidden>Try again</button>
+    </div>
+    <p id="status" role="status">Loading published articles…</p>
+    <p id="total" hidden><strong id="count"></strong> <span id="count-label"></span></p>
+    <ol id="articles" aria-label="Published articles"></ol>
+  </section>
+</main>
+<script type="module" src="./dashboard.mjs"></script>
+</body>
+</html>
