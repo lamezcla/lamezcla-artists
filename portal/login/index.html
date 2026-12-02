@@ -22,7 +22,7 @@
     button { background: #ffcc00; color: #151515; font-weight: 700; cursor: pointer; }
     button:disabled { opacity: .65; cursor: default; }
     :focus-visible { outline: 2px solid #ffcc00; outline-offset: 3px; }
-    body.signed-in main { width: min(100% - 2rem, 72rem); margin: clamp(1.5rem, 5vw, 4rem) auto; }
+    body.signed-in main { width: min(calc(100% - clamp(2rem, 8vw, 8rem)), 108rem); margin: clamp(1.5rem, 5vw, 4rem) auto; }
     body.signed-in main > section { padding: clamp(1rem, 3vw, 2rem); }
     #organizations { padding: 0; list-style: none; }
     #organizations > li + li { margin-top: 1rem; }
