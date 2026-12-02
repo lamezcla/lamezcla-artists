@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="portal-supabase-url" content="">
+  <meta name="portal-supabase-publishable-key" content="">
+  <title>Artist &amp; Label Login | LaMezcla Artists</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #090909; color: #fafafa; }
+    * { box-sizing: border-box; }
+    main { width: min(100% - 2rem, 34rem); margin: 4rem auto; }
+    section { background: #151515; border: 1px solid #343434; border-radius: 1rem; padding: clamp(1rem, 5vw, 2rem); }
+    p, label { color: #c7c7c7; }
+    a { color: inherit; }
+    strong, a span { color: #ffcc00; }
+    [hidden] { display: none !important; }
+    form { display: grid; gap: .75rem; }
+    input, button { font: inherit; border: 1px solid #666; border-radius: .5rem; padding: .75rem; }
+    input { width: 100%; }
+    button { background: #ffcc00; color: #151515; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .65; cursor: default; }
+    :focus-visible { outline: 2px solid #ffcc00; outline-offset: 3px; }
+  </style>
+</head>
+<body>
+<main>
+  <a href="../../">LaMezcla<span>.</span>Artists</a>
+  <h1>Artist &amp; Label Login</h1>
+  <section aria-label="Portal access">
+    <form id="login" hidden>
+      <label for="email">Invited email address</label>
+      <input id="email" type="email" autocomplete="email" required maxlength="254">
+      <button type="submit">Send sign-in link</button>
+    </form>
+    <div id="workspace" hidden>
+      <p>Signed in as <strong id="account"></strong>.</p>
+      <ul id="organizations" aria-label="Organizations"></ul>
+      <button id="logout" type="button">Sign out</button>
+    </div>
+    <p id="status" role="status">Checking access…</p>
+  </section>
+</main>
+<script type="module" src="./login.mjs"></script>
+</body>
+</html>
