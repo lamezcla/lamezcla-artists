@@ -91,8 +91,9 @@ function organizationPanel(client, organization, membership, onNameChange) {
           </div>
           <p data-stats-summary role="status"></p>
           <div class="metrics" data-report-metrics hidden>
-            <div><strong data-report-views></strong><span data-report-period></span></div>
-            <div><strong data-report-count></strong>Matched articles</div>
+            <div data-wordpress-metric><strong data-report-views></strong><span data-report-period></span></div>
+            <div data-wordpress-metric><strong data-report-count></strong>Matched articles</div>
+            <div><strong data-app-track-count></strong>Verified app tracks</div>
           </div>
           <h3 data-articles-heading hidden>WordPress articles</h3>
           <ul data-stats-list aria-label="WordPress article performance"></ul>
@@ -295,13 +296,19 @@ function organizationPanel(client, organization, membership, onNameChange) {
   const statsSummary = content.querySelector("[data-stats-summary]");
   const statsList = content.querySelector("[data-stats-list]");
   let articleStats = [];
+  let appTracks = null;
   let statsLoad = 0;
 
   function renderArtistStats() {
     statsList.replaceChildren();
     const metrics = content.querySelector("[data-report-metrics]");
     const articlesHeading = content.querySelector("[data-articles-heading]");
-    metrics.hidden = articlesHeading.hidden = true;
+    const verifiedTracks = new Set((appTracks ?? [])
+      .filter(row => !statsArtist.value || statsArtist.value === row.artist_id)
+      .map(row => row.sound_id));
+    const formatter = new Intl.NumberFormat();
+    content.querySelector("[data-app-track-count]").textContent = appTracks === null ? "—" : formatter.format(verifiedTracks.size);
+    metrics.hidden = false;
     const period = statsPeriod.value;
     const uniquePosts = new Map();
     for (const row of articleStats) {
@@ -310,11 +317,12 @@ function organizationPanel(client, organization, membership, onNameChange) {
       if (!previous || row.period_end > previous.period_end) uniquePosts.set(row.wordpress_post_id, row);
     }
     const articles = Array.from(uniquePosts.values()).sort((a, b) => b.published_on.localeCompare(a.published_on));
+    articlesHeading.hidden = !articles.length;
+    for (const card of metrics.querySelectorAll("[data-wordpress-metric]")) card.hidden = !articles.length;
     if (!articles.length) {
       statsSummary.textContent = "No matched WordPress articles for this selection.";
       return;
     }
-    const formatter = new Intl.NumberFormat();
     const views = articles.reduce((total, row) => total + Number(row[period]), 0);
     const periodLabel = period === "lifetime_views" ? "Lifetime views" : period === "views_7d" ? "Views in the last 7 days" : "Views in the last 30 days";
     content.querySelector("[data-report-views]").textContent = formatter.format(views);
@@ -377,6 +385,23 @@ function organizationPanel(client, organization, membership, onNameChange) {
       statsArtist.replaceChildren(new Option("All approved artists", ""),
         ...artists.map(row => new Option(row.portal_artists.name, row.artist_id)));
       if (artists.some(row => row.artist_id === previous)) statsArtist.value = previous;
+      const tracks = [];
+      let trackError = false;
+      const ids = artists.map(row => row.artist_id);
+      const trackPageSize = 500;
+      for (let offset = 0; ids.length; offset += trackPageSize) {
+        const { data, error } = await client.from("portal_artist_app_tracks")
+          .select("artist_id,sound_id").in("artist_id", ids)
+          .order("artist_id").order("sound_id").range(offset, offset + trackPageSize - 1);
+        if (request !== statsLoad) return;
+        if (error) {
+          trackError = true;
+          break;
+        }
+        tracks.push(...data);
+        if (data.length < trackPageSize) break;
+      }
+      appTracks = trackError ? null : tracks;
       articleStats = rows;
       renderArtistStats();
       statsArtist.disabled = statsPeriod.disabled = false;
