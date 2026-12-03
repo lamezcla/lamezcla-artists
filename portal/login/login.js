@@ -83,17 +83,10 @@ function organizationPanel(client, organization, membership, onNameChange) {
           <h2>Coverage &amp; Performance</h2>
           <div class="coverage-filters">
           <label>Artist <select data-stats-artist><option value="">All approved artists</option></select></label>
-          <label>View period
-            <select data-stats-period>
-              <option value="lifetime_views">Lifetime</option>
-              <option value="views_7d">Last 7 days</option>
-              <option value="views_30d">Last 30 days</option>
-            </select>
-          </label>
           </div>
           <p data-stats-summary role="status"></p>
           <div class="metrics" data-report-metrics hidden>
-            <div data-wordpress-metric><strong data-report-views></strong><span data-report-period></span></div>
+            <div data-wordpress-metric><strong data-report-views></strong>Total article views</div>
             <div data-wordpress-metric><strong data-report-count></strong>Matched articles</div>
             <div><strong data-app-track-count></strong>Verified app tracks</div>
           </div>
@@ -294,7 +287,6 @@ function organizationPanel(client, organization, membership, onNameChange) {
   }
 
   const statsArtist = content.querySelector("[data-stats-artist]");
-  const statsPeriod = content.querySelector("[data-stats-period]");
   const statsSummary = content.querySelector("[data-stats-summary]");
   const statsList = content.querySelector("[data-stats-list]");
   let articleStats = [];
@@ -311,7 +303,6 @@ function organizationPanel(client, organization, membership, onNameChange) {
     const formatter = new Intl.NumberFormat();
     content.querySelector("[data-app-track-count]").textContent = appTracks === null ? "—" : formatter.format(verifiedTracks.size);
     metrics.hidden = false;
-    const period = statsPeriod.value;
     const uniquePosts = new Map();
     for (const row of articleStats) {
       if (statsArtist.value && statsArtist.value !== row.artist_id) continue;
@@ -325,10 +316,8 @@ function organizationPanel(client, organization, membership, onNameChange) {
       statsSummary.textContent = "No matched published articles for this selection.";
       return;
     }
-    const views = articles.reduce((total, row) => total + Number(row[period]), 0);
-    const periodLabel = period === "lifetime_views" ? "Lifetime views" : period === "views_7d" ? "Views in the last 7 days" : "Views in the last 30 days";
+    const views = articles.reduce((total, row) => total + Number(row.lifetime_views), 0);
     content.querySelector("[data-report-views]").textContent = formatter.format(views);
-    content.querySelector("[data-report-period]").textContent = periodLabel;
     content.querySelector("[data-report-count]").textContent = formatter.format(articles.length);
     metrics.hidden = articlesHeading.hidden = false;
     const dates = new Set(articles.map(row => row.period_end));
@@ -347,9 +336,7 @@ function organizationPanel(client, organization, membership, onNameChange) {
       date.textContent = `Published ${displayDate(row.published_on)}`;
       if (dates.size > 1) date.textContent += ` · Stats through ${displayDate(row.period_end)}`;
       description.append(link, date);
-      const metric = document.createElement("span");
-      metric.textContent = `${formatter.format(row[period])} views`;
-      item.append(description, metric);
+      item.append(description);
       statsList.append(item);
     }
   }
@@ -360,7 +347,7 @@ function organizationPanel(client, organization, membership, onNameChange) {
     content.querySelector("[data-report-metrics]").hidden = true;
     content.querySelector("[data-articles-heading]").hidden = true;
     statsList.replaceChildren();
-    statsArtist.disabled = statsPeriod.disabled = true;
+    statsArtist.disabled = true;
     try {
       const { data: roster, error: rosterError } = await client.from("portal_organization_artists")
         .select("artist_id,portal_artists(name)").eq("organization_id", organization.id);
@@ -373,7 +360,7 @@ function organizationPanel(client, organization, membership, onNameChange) {
         const pageSize = 500;
         for (let offset = 0; ; offset += pageSize) {
           const { data, error } = await client.from("portal_artist_article_stats")
-            .select("artist_id,wordpress_post_id,title,article_url,published_on,views_7d,views_30d,lifetime_views,period_end")
+            .select("artist_id,wordpress_post_id,title,article_url,published_on,lifetime_views,period_end")
             .in("artist_id", ids).order("artist_id").order("wordpress_post_id")
             .range(offset, offset + pageSize - 1);
           if (error) throw error;
@@ -406,14 +393,13 @@ function organizationPanel(client, organization, membership, onNameChange) {
       appTracks = trackError ? null : tracks;
       articleStats = rows;
       renderArtistStats();
-      statsArtist.disabled = statsPeriod.disabled = false;
+      statsArtist.disabled = false;
     } catch {
       if (request === statsLoad) statsSummary.textContent = "Could not load article stats. Reopen this view to retry.";
     }
   }
 
   statsArtist.addEventListener("change", renderArtistStats);
-  statsPeriod.addEventListener("change", renderArtistStats);
 
   async function loadCoverage() {
     const status = content.querySelector("[data-coverage-status]");
@@ -422,7 +408,7 @@ function organizationPanel(client, organization, membership, onNameChange) {
     list.replaceChildren();
     try {
       const { data, error } = await client.from("portal_submissions")
-        .select("title,coverage_channel,coverage_url,portal_artists(name),portal_coverage_snapshots(views_7d,views_30d,period_end)")
+        .select("title,coverage_channel,coverage_url,portal_artists(name)")
         .eq("organization_id", organization.id).eq("status", "published")
         .order("created_at", { ascending: false }).limit(50);
       if (error) throw error;
@@ -444,14 +430,6 @@ function organizationPanel(client, organization, membership, onNameChange) {
         const placement = document.createElement("p");
         placement.append(link);
         item.append(placement);
-        if (row.coverage_channel === "website") {
-          const snapshot = row.portal_coverage_snapshots;
-          const stats = document.createElement("p");
-          stats.textContent = snapshot
-            ? `7-day views: ${formatter.format(snapshot.views_7d)} · 30-day views: ${formatter.format(snapshot.views_30d)} · Through ${snapshot.period_end}`
-            : "Article views are unavailable.";
-          item.append(stats);
-        }
         list.append(item);
       }
     } catch {
